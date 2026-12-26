@@ -1,4 +1,6 @@
+import React from "react";
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -33,6 +35,15 @@ jest.mock("@contentstack/app-sdk", () => ({
 }));
 
 const init = ContentstackAppSdk.init as unknown as jest.Mock;
+
+// Renders and lets the SDK's promises and their updates finish, however busy the machine is.
+const renderSettled = async (ui: React.ReactElement) => {
+  let view: ReturnType<typeof render>;
+  await act(async () => {
+    view = render(ui);
+  });
+  return view!;
+};
 
 const sdkWith = (
   location: Record<string, unknown>,
@@ -69,7 +80,7 @@ describe("exercise 1: app configuration (/app-configuration)", () => {
   test("the stub renders an empty configuration shell", async () => {
     setup({ configuration: { title: "" } });
     const Stub = stub("ConfigScreen", "AppConfiguration");
-    const { container } = render(<Stub />);
+    const { container } = await renderSettled(<Stub />);
     await waitFor(() => expect(init).toHaveBeenCalled());
     expect(container.innerHTML).toContain('class="app-config-container"');
     expect(screen.queryByRole("textbox")).toBeNull();
@@ -78,7 +89,7 @@ describe("exercise 1: app configuration (/app-configuration)", () => {
   test("the answer shows the saved title in a Title field", async () => {
     setup({ configuration: { title: "Saved title" } });
     const Answer = answer("ConfigScreen");
-    render(<Answer />);
+    await renderSettled(<Answer />);
     expect(await screen.findByDisplayValue("Saved title")).toBeInTheDocument();
     expect(
       screen.getByText(localeTexts.ConfigScreen.page.label)
@@ -88,7 +99,7 @@ describe("exercise 1: app configuration (/app-configuration)", () => {
   test("typing a title saves it, trimmed, in the installation configuration", async () => {
     const save = setup({ configuration: { title: "Old title" } });
     const Answer = answer("ConfigScreen");
-    render(<Answer />);
+    await renderSettled(<Answer />);
     // wait for the SDK data, so the screen has the real save function
     const input = await screen.findByDisplayValue("Old title");
     fireEvent.change(input, { target: { value: "  New title  " } });
@@ -103,7 +114,7 @@ describe("exercise 1: app configuration (/app-configuration)", () => {
     init.mockRejectedValue(new Error("no host"));
     const spy = jest.spyOn(console, "error").mockImplementation(() => {});
     const Answer = answer("ConfigScreen");
-    const { container } = render(<Answer />);
+    const { container } = await renderSettled(<Answer />);
     await waitFor(() =>
       expect(spy).toHaveBeenCalledWith(
         "appSdk initialization error",
@@ -130,7 +141,7 @@ describe("exercise 2: custom field (/custom-field)", () => {
   test("the stub says no products were added and offers Add", async () => {
     setup(undefined);
     const Stub = stub("CustomField", "CustomField");
-    render(<Stub />);
+    await renderSettled(<Stub />);
     expect(await screen.findByText("No Products Added")).toBeInTheDocument();
     expect(screen.getByText("Add")).toBeInTheDocument();
   });
@@ -138,7 +149,7 @@ describe("exercise 2: custom field (/custom-field)", () => {
   test("the answer lists saved products as tags and saves them back as {data, type: 'academy'}", async () => {
     const setData = setup({ data: ["Shoes", "Mug"], type: "academy" });
     const Answer = answer("CustomField", "solution-1.txt");
-    render(<Answer />);
+    await renderSettled(<Answer />);
     expect(await screen.findByText("Shoes")).toBeInTheDocument();
     expect(screen.getByText("Mug")).toBeInTheDocument();
     await waitFor(() =>
@@ -152,14 +163,14 @@ describe("exercise 2: custom field (/custom-field)", () => {
   test("with nothing saved the answer shows the empty message", async () => {
     setup(undefined);
     const Answer = answer("CustomField", "solution-1.txt");
-    render(<Answer />);
+    await renderSettled(<Answer />);
     expect(await screen.findByText("No Products Added")).toBeInTheDocument();
   });
 
   test("Add opens the product modal; confirming adds the product and saves it", async () => {
     const setData = setup({ data: ["Shoes"], type: "academy" });
     const Answer = answer("CustomField", "solution-1.txt");
-    render(<Answer />);
+    await renderSettled(<Answer />);
     fireEvent.click(await screen.findByText("Add"));
     const input = await screen.findByPlaceholderText(
       localeTexts.CustomField.productModal.placeholder
@@ -191,7 +202,7 @@ describe("exercise 3: entry sidebar (/entry-sidebar)", () => {
   test("with no academy fields the sidebar says there are no products", async () => {
     setup({ title: "x" });
     const Stub = stub("SidebarWidget", "EntrySidebar");
-    render(<Stub />);
+    await renderSettled(<Stub />);
     expect(
       await screen.findByText(localeTexts.SidebarWidget.noProducts)
     ).toBeInTheDocument();
@@ -200,7 +211,7 @@ describe("exercise 3: entry sidebar (/entry-sidebar)", () => {
   test("the answer shows the app title and a numbered list of the products", async () => {
     setup(entry);
     const Answer = answer("SidebarWidget");
-    render(<Answer />);
+    await renderSettled(<Answer />);
     expect(await screen.findByText("1. Shoes")).toBeInTheDocument();
     expect(screen.getByText("2. Mug")).toBeInTheDocument();
     expect(screen.getByRole("list")).toBeInTheDocument();
@@ -211,7 +222,7 @@ describe("exercise 3: entry sidebar (/entry-sidebar)", () => {
   test("the stub (before the exercise) lists no products even when the field has them", async () => {
     setup(entry);
     const Stub = stub("SidebarWidget", "EntrySidebar");
-    render(<Stub />);
+    await renderSettled(<Stub />);
     await waitFor(() => expect(init).toHaveBeenCalled());
     await screen.findByText("Course app");
     expect(screen.queryByRole("list")).toBeNull();
@@ -238,7 +249,7 @@ describe("exercise 4: stack dashboard (/stack-dashboard)", () => {
   test("the stub is an empty dashboard shell", async () => {
     start({ DashboardWidget: { stack } });
     const Stub = stub("DashboardWidget", "StackDashboard");
-    const { container } = render(<Stub />);
+    const { container } = await renderSettled(<Stub />);
     await waitFor(() => expect(init).toHaveBeenCalled());
     expect(container.innerHTML).toContain('class="dashboard-container"');
     expect(screen.queryByText("Entries Count")).toBeNull();
@@ -247,7 +258,7 @@ describe("exercise 4: stack dashboard (/stack-dashboard)", () => {
   test("the answer shows an Entries Count table: each content type's title, uid and entry count", async () => {
     start({ DashboardWidget: { stack } });
     const Answer = answer("DashboardWidget");
-    render(<Answer />);
+    await renderSettled(<Answer />);
     expect(await screen.findByText("Entries Count")).toBeInTheDocument();
     expect(screen.getByTestId("headers")).toHaveTextContent("Title|UID|Count");
     await waitFor(() =>
@@ -271,7 +282,7 @@ describe("exercise 5: asset sidebar (/asset-sidebar)", () => {
   test("the stub shows the icon and a Learn more link", async () => {
     start({ AssetSidebarWidget: { getData: async () => asset } });
     const Stub = stub("AssetSidebarWidget", "AssetSidebar");
-    render(<Stub />);
+    await renderSettled(<Stub />);
     expect(
       await screen.findByText(localeTexts.AssetSidebarWidget.button.learnMore)
     ).toBeInTheDocument();
@@ -281,7 +292,7 @@ describe("exercise 5: asset sidebar (/asset-sidebar)", () => {
   test("the answer shows the asset's file name, dimensions and URL", async () => {
     start({ AssetSidebarWidget: { getData: async () => asset } });
     const Answer = answer("AssetSidebarWidget");
-    render(<Answer />);
+    await renderSettled(<Answer />);
     expect(await screen.findByText(/Filename : hero\.png/)).toBeInTheDocument();
     expect(screen.getByText(/Dimensions : 200 x\s*300/)).toBeInTheDocument();
     expect(
@@ -309,7 +320,7 @@ describe("exercise 6: full page (/full-page)", () => {
   test("the stub is an empty full-page shell", async () => {
     start({ FullPage: { stack } });
     const Stub = stub("FullPage", "FullPage");
-    const { container } = render(<Stub />);
+    const { container } = await renderSettled(<Stub />);
     await waitFor(() => expect(init).toHaveBeenCalled());
     expect(container.innerHTML).toContain('class="full-page-container"');
     expect(stack.getContentTypes).not.toHaveBeenCalled();
@@ -318,7 +329,7 @@ describe("exercise 6: full page (/full-page)", () => {
   test("the answer loads the stack's content types and shows a content type picker and an entries table", async () => {
     start({ FullPage: { stack } });
     const Answer = answer("FullPage");
-    render(<Answer />);
+    await renderSettled(<Answer />);
     await waitFor(() => expect(stack.getContentTypes).toHaveBeenCalled());
     expect(await screen.findByText("Select Content Type")).toBeInTheDocument();
   });
@@ -336,7 +347,7 @@ describe("exercise 7: field modifier (/field-modifier)", () => {
   test("the stub shows the app title only", async () => {
     setup("hello");
     const Stub = stub("FieldModifier", "FieldModifier");
-    const { container } = render(<Stub />);
+    const { container } = await renderSettled(<Stub />);
     await waitFor(() => expect(init).toHaveBeenCalled());
     expect(container.innerHTML).toContain('class="field-modifier-container"');
     expect(screen.queryByText("Capitalize")).toBeNull();
@@ -345,7 +356,7 @@ describe("exercise 7: field modifier (/field-modifier)", () => {
   test("the answer's Capitalize button writes the field's text back in upper case", async () => {
     const setData = setup("hello world");
     const Answer = answer("FieldModifier");
-    render(<Answer />);
+    await renderSettled(<Answer />);
     fireEvent.click(await screen.findByText("Capitalize"));
     expect(setData).toHaveBeenCalledWith("HELLO WORLD");
     expect(screen.getByText("Course app")).toBeInTheDocument();
@@ -358,7 +369,7 @@ describe("exercise 7: field modifier (/field-modifier)", () => {
     init.mockRejectedValue(new Error("no host"));
     const spy = jest.spyOn(console, "error").mockImplementation(() => {});
     const Answer = answer("FieldModifier");
-    render(<Answer />);
+    await renderSettled(<Answer />);
     expect(
       await screen.findByText("Something went wrong!")
     ).toBeInTheDocument();
