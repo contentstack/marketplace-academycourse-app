@@ -96,6 +96,9 @@
         "lines": 88,
         "branches": 78
       }
+    },
+    "moduleNameMapper": {
+      "^react-router/dom$": "<rootDir>/node_modules/react-router/dist/development/dom-export.js"
     }
   }
 }
